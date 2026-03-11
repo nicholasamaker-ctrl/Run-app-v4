@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Running Tracker</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+<style>
+
+body{
+font-family:Arial;
+text-align:center;
+margin:0;
+background:#f4f4f4;
+}
+
+h1{
+margin-top:10px;
+}
+
+#map{
+height:400px;
+width:95%;
+margin:auto;
+border-radius:10px;
+}
+
+button{
+font-size:18px;
+padding:12px;
+margin:6px;
+border:none;
+border-radius:8px;
+background:#007bff;
+color:white;
+}
+
+.stats{
+font-size:18px;
+margin:10px;
+}
+
+#history{
+margin-top:20px;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>Running Tracker</h1>
+
+<div class="stats">
+Time: <span id="time">0</span> sec<br>
+Distance: <span id="distance">0</span> miles<br>
+Pace: <span id="pace">0</span> min/mile
+</div>
+
+<button onclick="startRun()">Start Run</button>
+<button onclick="stopRun()">Stop Run</button>
+
+<div id="map"></div>
+
+<h2>Mile Splits</h2>
+<ul id="splits"></ul>
+
+<h2>Run History</h2>
+<ul id="history"></ul>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+
+let map = L.map('map').setView([0,0],13);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+maxZoom:19
+}).addTo(map);
+
+let polyline = L.polyline([], {color:'red'}).addTo(map);
+
+let path=[];
+let watchId;
+
+let startTime;
+let timerInterval;
+
+let totalDistance=0;
+let lastSplit=1;
+
+function startRun(){
+
+path=[];
+polyline.setLatLngs([]);
+totalDistance=0;
+lastSplit=1;
+
+document.getElementById("splits").innerHTML="";
+
+startTime=Date.now();
+
+timerInterval=setInterval(updateTime,1000);
+
+watchId=navigator.geolocation.watchPosition(position=>{
+
+let lat=position.coords.latitude;
+let lng=position.coords.longitude;
+
+let point=[lat,lng];
+
+path.push(point);
+
+polyline.setLatLngs(path);
+
+map.setView(point,16);
+
+updateDistance();
+
+});
+
+}
+
+function stopRun(){
+
+navigator.geolocation.clearWatch(watchId);
+
+clearInterval(timerInterval);
+
+saveRun();
+
+}
+
+function updateTime(){
+
+let time=Math.floor((Date.now()-startTime)/1000);
+
+document.getElementById("time").innerText=time;
+
+updatePace(time);
+
+}
+
+function updateDistance(){
+
+if(path.length<2) return;
+
+let d=map.distance(path[path.length-2],path[path.length-1]);
+
+totalDistance+=d;
+
+let miles=totalDistance/1609;
+
+document.getElementById("distance").innerText=miles.toFixed(2);
+
+checkSplit(miles);
+
+}
+
+function updatePace(time){
+
+if(totalDistance==0) return;
+
+let miles=totalDistance/1609;
+
+let pace=(time/60)/miles;
+
+document.getElementById("pace").innerText=pace.toFixed(2);
+
+}
+
+function checkSplit(miles){
+
+if(miles>=lastSplit){
+
+let time=Math.floor((Date.now()-startTime)/1000);
+
+let li=document.createElement("li");
+
+li.textContent="Mile "+lastSplit+" - "+time+" sec";
+
+document.getElementById("splits").appendChild(li);
+
+lastSplit++;
+
+}
+
+}
+
+function saveRun(){
+
+let time=document.getElementById("time").innerText;
+
+let distance=document.getElementById("distance").innerText;
+
+let run={
+time:time,
+distance:distance,
+date:new Date().toLocaleDateString()
+};
+
+let history=JSON.parse(localStorage.getItem("runs"))||[];
+
+history.push(run);
+
+localStorage.setItem("runs",JSON.stringify(history));
+
+loadHistory();
+
+}
+
+function loadHistory(){
+
+let history=JSON.parse(localStorage.getItem("runs"))||[];
+
+let list=document.getElementById("history");
+
+list.innerHTML="";
+
+history.forEach(run=>{
+
+let li=document.createElement("li");
+
+li.textContent=run.date+" - "+run.distance+" miles - "+run.time+" sec";
+
+list.appendChild(li);
+
+});
+
+}
+
+loadHistory();
+
+</script>
+
+</body>
+</html>
